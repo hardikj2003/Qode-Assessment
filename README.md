@@ -463,7 +463,7 @@ where the queues would go.
 ## Testing
 
 ```bash
-pytest                              # 247 tests, ~35s
+pytest                              # 247 tests, ~4s
 pytest --cov=src --cov-report=term-missing
 ruff check src tests main.py        # clean
 mypy src
