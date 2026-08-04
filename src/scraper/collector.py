@@ -106,12 +106,43 @@ class TweetCollector:
 
     # -- lifecycle ---------------------------------------------------------- #
     def _init_checkpoint(self, *, resume: bool) -> ScrapeCheckpoint:
+        """Load a resumable checkpoint, or start a new run.
+
+        The checkpoint carries two independent things, and conflating them is a
+        trap:
+
+        * **Progress counters** describe *one* collection run. They are only
+          meaningful while that run is unfinished.
+        * **The seen-ID set** describes everything ever collected. It must
+          survive across runs — that is what makes collection incremental
+          rather than repeatedly re-harvesting the same timeline.
+
+        So a checkpoint whose target was already met is treated as a *finished*
+        run, not a resumable one: progress resets, the seen set is kept. Without
+        that distinction a completed run permanently blocks every later one,
+        because ``tweets_collected >= target`` is true before the loop starts.
+        """
         if resume:
             existing = self._store.load()
             if existing is not None:
                 self._store.load_seen()
-                existing.target_tweets = self._config.target_tweets
-                return existing
+
+                if existing.tweets_collected >= self._config.target_tweets:
+                    logger.info(
+                        "previous run already reached its goal (%d tweets); starting a "
+                        "new run and keeping %d seen ids so collection stays incremental",
+                        existing.tweets_collected,
+                        self._store.seen_count,
+                        **log_context(
+                            previous_run_id=existing.run_id,
+                            previous_collected=existing.tweets_collected,
+                            target=self._config.target_tweets,
+                            seen_ids_retained=self._store.seen_count,
+                        ),
+                    )
+                else:
+                    existing.target_tweets = self._config.target_tweets
+                    return existing
         else:
             self._store.clear()
 

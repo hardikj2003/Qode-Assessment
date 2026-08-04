@@ -33,8 +33,10 @@ aggregated signal to `output/signals.parquet`, and an execution report to
 `output/reports/`.
 
 > **`demo` runs on fabricated data.** It exists so the pipeline is reproducible
-> without X credentials — nothing it produces is real market data. Use
-> `collect` or `run` for real collection.
+> without X credentials — nothing it produces is real market data. Its journals
+> are written to `data/raw/synthetic/` and are excluded from every analysis
+> unless explicitly requested, so generated tweets can never silently blend
+> into a real corpus. Use `collect` or `run` for real collection.
 
 For real collection you need an X session. Log in once, by hand:
 
@@ -172,7 +174,11 @@ market-intelligence/
 ├── tests/                # 247 tests
 ├── scripts/              # fixture generator, benchmarks
 ├── notebooks/
-├── data/                 # raw journal, Parquet dataset, checkpoints
+├── data/
+│   ├── raw/              # real collection journals
+│   │   └── synthetic/    # quarantined fixture data from `demo`
+│   ├── processed/        # partitioned Parquet dataset
+│   └── checkpoints/      # resume state, cookies
 ├── output/               # figures, CSV, signals, run reports
 └── logs/
 ```
@@ -510,6 +516,11 @@ Expected without `.env`. X restricts logged-out search heavily and the
 
 **"every configured query is marked exhausted; nothing to do".**
 A stale checkpoint from a failed run. `python main.py collect --fresh` clears it.
+
+**"resuming run ...: 231/100 tweets already collected", then it exits.**
+A *previous* run met its target and its counter blocked the new one. Fixed:
+a completed run now starts a fresh run automatically while keeping the seen-ID
+set, so repeated `collect` calls stay incremental rather than re-harvesting.
 
 **Chrome fails to start with "user data directory is already in use".**
 A previous chromedriver did not exit. Close any stray Chrome windows, or delete

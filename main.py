@@ -175,7 +175,12 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(config.logging, run_id=run_id)
     logger = get_logger("main")
 
-    pipeline = Pipeline(config, run_id=run_id, profile_memory=args.profile_memory)
+    pipeline = Pipeline(
+        config,
+        run_id=run_id,
+        profile_memory=args.profile_memory,
+        synthetic=args.command == "demo",
+    )
 
     try:
         if args.command == "collect":

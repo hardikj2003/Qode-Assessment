@@ -78,6 +78,7 @@ class Pipeline:
         timings: TimingRegistry | None = None,
         profile_memory: bool = False,
         reference_time: datetime | None = None,
+        synthetic: bool = False,
     ) -> None:
         self._config = config
         self._run_id = run_id or datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
@@ -89,7 +90,9 @@ class Pipeline:
         self._metrics = metrics or DEFAULT_METRICS
         self._timings = timings or DEFAULT_REGISTRY
         self._profile_memory = profile_memory
-        self._repository = TweetRepository(config.storage, run_id=self._run_id)
+        self._repository = TweetRepository(
+            config.storage, run_id=self._run_id, synthetic=synthetic
+        )
         self.report = ExecutionReport(run_id=self._run_id)
         self.report.config_summary = self._summarize_config()
 
@@ -221,7 +224,7 @@ class Pipeline:
         """Clean, deduplicate and store; returns the cleaned frame."""
 
         def action() -> pd.DataFrame:
-            source = raws if raws is not None else self._repository.read_raw()
+            source = raws if raws is not None else self._repository.read_all_raw()
             cleaner = TweetCleaner(
                 self._config.preprocessing,
                 metrics=self._metrics,

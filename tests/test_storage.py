@@ -168,6 +168,39 @@ class TestRawJournal:
         repository = TweetRepository(config.storage, run_id="absent")
         assert list(repository.read_raw()) == []
 
+    def test_synthetic_data_is_quarantined_from_real_data(self, config, raw_tweets):
+        """Generated fixtures must never share a directory with real collection.
+
+        Regression guard. An analysis that silently blends fabricated tweets
+        with scraped ones produces numbers that look plausible and mean
+        nothing, and after the fact nothing downstream can tell them apart.
+        """
+        real = TweetRepository(config.storage, run_id="real")
+        fake = TweetRepository(config.storage, run_id="demo", synthetic=True)
+
+        real.append_raw(raw_tweets[:3])
+        fake.append_raw(raw_tweets)
+
+        assert fake.raw_journal_path.parent.name == TweetRepository.SYNTHETIC_SUBDIR
+        assert fake.raw_journal_path.parent != real.raw_journal_path.parent
+
+        # The default replay sees only real data.
+        assert len(list(real.read_all_raw())) == 3
+        assert len(list(real.list_journals())) == 1
+
+        # Synthetic data is reachable, but only on request.
+        assert len(list(real.read_all_raw(include_synthetic=True))) == 3 + len(raw_tweets)
+
+    def test_read_all_replays_every_real_journal(self, config, raw_tweets):
+        # A fresh `analyze` run has a new run id, so reading only its own
+        # journal would always find an empty file.
+        TweetRepository(config.storage, run_id="run-a").append_raw(raw_tweets[:2])
+        TweetRepository(config.storage, run_id="run-b").append_raw(raw_tweets[2:5])
+
+        later = TweetRepository(config.storage, run_id="run-c")
+        assert list(later.read_raw()) == []          # its own journal is empty
+        assert len(list(later.read_all_raw())) == 5  # but the corpus is not
+
 
 class TestCsvExport:
     def test_lists_are_flattened_with_the_separator(self, config, cleaned, tmp_path):

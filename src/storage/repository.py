@@ -54,16 +54,71 @@ class RawJournalStats:
 class TweetRepository:
     """Read/write facade over the raw journal, Parquet dataset and exports."""
 
-    def __init__(self, config: StorageConfig, *, run_id: str = "latest") -> None:
+    #: Fabricated fixture data is quarantined here, never in `data/raw/`.
+    SYNTHETIC_SUBDIR = "synthetic"
+
+    def __init__(
+        self, config: StorageConfig, *, run_id: str = "latest", synthetic: bool = False
+    ) -> None:
+        """Args:
+            config: storage settings.
+            run_id: identifies this run's journal file.
+            synthetic: route writes to a quarantined subdirectory. Set by the
+                ``demo`` command. Generated data must never land in the same
+                directory as real collection — an analysis that silently blends
+                fabricated tweets with scraped ones produces numbers that look
+                fine and mean nothing, and nothing downstream can tell them
+                apart after the fact.
+        """
         self._config = config
         self._run_id = run_id
+        self._synthetic = synthetic
         for directory in (config.raw_dir, config.processed_dir, config.checkpoint_dir):
             directory.mkdir(parents=True, exist_ok=True)
+        if synthetic:
+            self.synthetic_dir.mkdir(parents=True, exist_ok=True)
 
     # -- raw journal --------------------------------------------------------- #
     @property
+    def synthetic_dir(self) -> Path:
+        return self._config.raw_dir / self.SYNTHETIC_SUBDIR
+
+    @property
     def raw_journal_path(self) -> Path:
+        if self._synthetic:
+            return self.synthetic_dir / f"synthetic_{self._run_id}.jsonl"
         return self._config.raw_dir / f"tweets_{self._run_id}.jsonl"
+
+    def list_journals(self, *, include_synthetic: bool = False) -> list[Path]:
+        """Every journal on disk, oldest first.
+
+        Synthetic journals are excluded by default and live in their own
+        subdirectory, so the exclusion is structural rather than a naming
+        convention that a future writer could forget.
+        """
+        journals = sorted(self._config.raw_dir.glob("tweets_*.jsonl"))
+        if include_synthetic:
+            journals += sorted(self.synthetic_dir.glob("synthetic_*.jsonl"))
+        return journals
+
+    def read_all_raw(self, *, include_synthetic: bool = False) -> Iterator[RawTweet]:
+        """Replay every journal.
+
+        This is what ``analyze --from-journal`` needs: a fresh invocation has a
+        new run id, so reading only *this* run's journal would always find an
+        empty file.
+        """
+        journals = self.list_journals(include_synthetic=include_synthetic)
+        if not journals:
+            logger.warning("no raw journals found in %s", self._config.raw_dir)
+            return
+        logger.info(
+            "replaying %d journal(s): %s",
+            len(journals),
+            ", ".join(path.name for path in journals),
+        )
+        for path in journals:
+            yield from self.read_raw(path)
 
     def append_raw(self, tweets: Iterable[RawTweet]) -> RawJournalStats:
         """Append raw tweets to the JSONL journal.

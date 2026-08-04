@@ -414,6 +414,64 @@ class TestCheckpointStore:
         assert restored.tweets_collected == 0
         assert restored.exhausted_queries == []
 
+    def test_completed_run_does_not_block_the_next_one(self, tmp_path):
+        """A finished run must not permanently disable collection.
+
+        Regression guard. `tweets_collected` is per-run but was persisted and
+        compared against the *new* run's target, so once a run met its goal
+        every later `collect` exited before the loop started — the browser
+        opened and closed having done nothing.
+        """
+        from src.config.settings import ScraperConfig
+        from src.scraper.collector import TweetCollector
+
+        store = CheckpointStore(tmp_path)
+        now = datetime.now(UTC)
+        store.save(
+            ScrapeCheckpoint(
+                run_id="finished", started_at=now, updated_at=now,
+                target_tweets=10, tweets_collected=231,
+            )
+        )
+        for tweet_id in ("111", "222"):
+            store.mark_seen(tweet_id)
+        store.flush_seen()
+
+        collector = TweetCollector(
+            object(), ScraperConfig(target_tweets=100), checkpoint_dir=tmp_path
+        )
+        checkpoint = collector._init_checkpoint(resume=True)
+
+        # A fresh run...
+        assert checkpoint.tweets_collected == 0
+        assert checkpoint.target_tweets == 100
+        assert checkpoint.run_id != "finished"
+        # ...but the seen set survives, so collection stays incremental.
+        assert collector._seen == {"111", "222"}
+
+    def test_genuinely_interrupted_run_still_resumes(self, tmp_path):
+        """The complement: an unfinished run must keep its progress."""
+        from src.config.settings import ScraperConfig
+        from src.scraper.collector import TweetCollector
+
+        store = CheckpointStore(tmp_path)
+        now = datetime.now(UTC)
+        store.save(
+            ScrapeCheckpoint(
+                run_id="interrupted", started_at=now, updated_at=now,
+                target_tweets=2000, tweets_collected=450,
+                query_yield={"#nifty50": 450},
+            )
+        )
+
+        collector = TweetCollector(
+            object(), ScraperConfig(target_tweets=2000), checkpoint_dir=tmp_path
+        )
+        checkpoint = collector._init_checkpoint(resume=True)
+
+        assert checkpoint.run_id == "interrupted"
+        assert checkpoint.tweets_collected == 450
+
     def test_memory_estimate_scales(self, tmp_path):
         store = CheckpointStore(tmp_path)
         for i in range(1000):
