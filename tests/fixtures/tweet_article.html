@@ -1,0 +1,30 @@
+<!--
+  Trimmed reproduction of one X timeline article as of the 2024/2025 web build.
+  Wrapper divs with hashed class names are removed; every attribute the parser
+  actually depends on (data-testid, href, datetime, aria-label, img/alt) is
+  preserved verbatim. Regenerate with:
+      python -m src.scraper.cli_dump --url <search-url> --out tests/fixtures/
+-->
+<article data-testid="tweet" tabindex="0" role="article">
+  <div data-testid="socialContext"><span>Pinned</span></div>
+  <div data-testid="User-Name">
+    <a href="/QuantDeskIndia" role="link">
+      <span>Quant Desk India</span>
+      <svg data-testid="icon-verified" aria-label="Verified account"></svg>
+    </a>
+    <span>@QuantDeskIndia</span>
+    <span>·</span>
+    <a href="/QuantDeskIndia/status/1811234567890123456" role="link">
+      <time datetime="2025-07-11T06:42:13.000Z">3h</time>
+    </a>
+  </div>
+  <div data-testid="tweetText" lang="en" dir="auto">
+    <span>Sharp reversal on </span><a href="/hashtag/BankNifty">#BankNifty</a><span> — long buildup visible in the 52500 </span><a href="/hashtag/CE">#CE</a><span> strike. Momentum favours upside while 52180 holds. </span><img src="emoji.svg" alt="🚀" /><span> cc </span><a href="/nsedeepak">@nsedeepak</a><span> </span><a href="/search?q=%24HDFCBANK">$HDFCBANK</a><br/><span>Full note: </span><a href="https://t.co/aBcD1234">https://t.co/aBcD1234</a>
+  </div>
+  <div role="group" aria-label="42 replies, 318 reposts, 1204 likes, 61 bookmarks, 84512 views">
+    <button data-testid="reply" aria-label="42 Replies. Reply"><span>42</span></button>
+    <button data-testid="retweet" aria-label="318 reposts. Repost"><span>318</span></button>
+    <button data-testid="like" aria-label="1204 Likes. Like"><span>1.2K</span></button>
+    <a href="/QuantDeskIndia/status/1811234567890123456/analytics" aria-label="84512 views. View post analytics"><span>84.5K</span></a>
+  </div>
+</article>

@@ -1,0 +1,45 @@
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Secrets ----------------------------------------------------------------
+.env
+*.pem
+
+# --- Browser state ----------------------------------------------------------
+# The persistent Chrome profile holds authenticated session cookies. It must
+# never reach the remote.
+.browser_profile/
+data/session/
+
+# --- Generated artefacts ----------------------------------------------------
+logs/*
+!logs/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/checkpoints/*
+!data/checkpoints/.gitkeep
+
+# Sample outputs are committed on purpose (see README > Sample Output); only
+# ad-hoc runs are ignored.
+output/reports/run_*.json
+output/**/.ipynb_checkpoints/
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp

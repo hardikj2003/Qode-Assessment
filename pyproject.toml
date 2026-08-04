@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "market-intelligence"
+version = "1.0.0"
+description = "Twitter/X collection and text-to-signal pipeline for Indian equity market chatter"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Market Intelligence Team" }]
+dynamic = ["dependencies"]
+
+[project.scripts]
+market-intel = "main:main"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+markers = [
+    "slow: tests that take more than a second",
+    "integration: tests that exercise several modules end to end",
+    "browser: tests that require a real Chrome/Chromium binary (deselected by default)",
+]
+filterwarnings = ["error::DeprecationWarning:src.*"]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = ["src/scraper/driver_factory.py", "src/scraper/session.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "ARG", "PTH", "RET", "TID"]
+ignore = [
+    "E501",   # line length is enforced by the formatter, not the linter
+    "B008",   # dataclass field defaults via field() read fine
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG001", "ARG002"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = [
+    "plotly.*", "selenium.*", "bs4.*", "sklearn.*", "psutil.*",
+    "tqdm.*", "pyarrow.*", "scipy.*",
+]
+ignore_missing_imports = true

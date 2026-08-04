@@ -1,0 +1,27 @@
+# Runtime dependencies. Pinned to compatible ranges rather than exact versions so
+# the project stays installable as upstream ships patch releases, while still
+# guarding against the major-version breaks that historically bite pandas/pyarrow.
+
+# --- Collection -------------------------------------------------------------
+selenium>=4.20,<5.0
+beautifulsoup4>=4.12,<5.0
+lxml>=5.2,<6.0                # BeautifulSoup backend: ~3x faster than html.parser
+
+# --- Data / storage ---------------------------------------------------------
+pandas>=2.2,<3.0
+numpy>=1.26,<3.0
+pyarrow>=16.0,<22.0
+
+# --- Analysis ---------------------------------------------------------------
+scikit-learn>=1.4,<2.0
+scipy>=1.12,<2.0
+
+# --- Visualisation ----------------------------------------------------------
+plotly>=5.20,<7.0
+matplotlib>=3.8,<4.0
+
+# --- Runtime plumbing -------------------------------------------------------
+PyYAML>=6.0,<7.0
+python-dotenv>=1.0,<2.0
+tqdm>=4.66,<5.0
+psutil>=5.9,<8.0              # RSS sampling for the memory profiler

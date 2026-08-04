@@ -1,0 +1,141 @@
+# Baseline configuration. Everything here can be overridden three ways, in
+# increasing order of precedence:
+#
+#   1. this file
+#   2. a user file passed with --config path/to/override.yaml
+#   3. environment variables of the form MI__<SECTION>__<KEY>
+#
+# Scaling from 2,000 to 20,000 tweets is `scraper.target_tweets` plus, usually,
+# a larger `scraper.max_runtime_seconds`. No code changes.
+
+scraper:
+  # Search terms. Each becomes an independent X "Latest" search that the
+  # collector round-robins over, which spreads load and widens coverage far
+  # better than draining one query to exhaustion.
+  queries:
+    - "#nifty50"
+    - "#sensex"
+    - "#banknifty"
+    - "#intraday"
+    - "#nifty"
+    - "#stockmarket #india"
+    - "#niftybank"
+    - "#optionstrading #nifty"
+    - "#sharemarket india"
+    - "#finnifty"
+
+  target_tweets: 2000
+  lookback_hours: 24            # tweets older than this are dropped at harvest
+  max_runtime_seconds: 5400     # hard stop; the pipeline continues with what it has
+  headless: false               # X flags headless far more aggressively
+  window_size: [1512, 982]
+  page_load_timeout: 45
+  element_timeout: 20
+
+  # Scrolling
+  scroll_pause_range: [1.4, 3.1]   # uniform jitter, seconds
+  scroll_step_ratio: 0.82          # fraction of viewport height per scroll
+  max_scrolls_per_query: 220
+  empty_scroll_patience: 6         # consecutive no-new-tweet scrolls before rotating query
+  rotate_after_new_tweets: 180     # switch query once this many new tweets land
+
+  # Politeness / anti-throttle
+  rate_limit:
+    capacity: 12                # token bucket burst
+    refill_per_second: 0.55     # steady-state page actions per second
+    backoff_base_seconds: 8.0
+    backoff_max_seconds: 420.0
+    backoff_multiplier: 2.0
+    jitter_ratio: 0.35
+
+  retry:
+    max_attempts: 4
+    base_delay: 2.0
+    max_delay: 60.0
+    multiplier: 2.0
+    jitter_ratio: 0.4
+
+  # Long-break behaviour: after this many consecutive throttle signals the
+  # collector parks the browser instead of hammering a rate-limited endpoint.
+  cooldown_after_throttles: 3
+  cooldown_seconds: 300
+
+  profile_dir: ".browser_profile"
+  parse_workers: 4              # threads decoding harvested HTML off the scroll loop
+  checkpoint_every: 100         # tweets between checkpoint flushes
+
+preprocessing:
+  min_content_chars: 3
+  drop_retweet_prefix: true     # strip the "RT @user:" marker, keep the body
+  # Max SimHash Hamming distance treated as a duplicate. 6/64 sits inside the
+  # band where the LSH index keeps ~100% recall (see deduplicator docstring for
+  # the simulated recall curve) and errs toward precision: wrongly discarding a
+  # genuine tweet is worse than keeping a loose near-duplicate.
+  near_duplicate_threshold: 6
+  simhash_bits: 64
+  simhash_shingle_size: 1
+
+  # The 24-hour window is enforced here as well as at harvest. The collector
+  # filters what it sees, but journal replay and any externally supplied data
+  # bypass it — so the guarantee "this dataset covers the last 24 hours" has to
+  # live in the cleaner to actually hold.
+  lookback_hours: 24
+  enforce_lookback_window: true
+  language_hint: "auto"         # auto | en | hi — affects tokenisation only
+
+storage:
+  root: "data"
+  raw_subdir: "raw"
+  processed_subdir: "processed"
+  checkpoint_subdir: "checkpoints"
+  dataset_name: "tweets"
+  compression: "zstd"           # zstd beats snappy ~20% on this schema at similar speed
+  row_group_size: 50000
+  partition_by: ["collection_date"]
+  write_csv: true
+  csv_max_rows: 200000          # guard: CSV export is for eyeballing, not for scale
+
+analysis:
+  tfidf:
+    max_features: 20000
+    min_df: 2
+    max_df: 0.85
+    ngram_range: [1, 2]
+    sublinear_tf: true
+  embeddings:
+    n_components: 96            # truncated SVD rank -> dense "LSA" document vectors
+    random_state: 42
+  signal:
+    weights:
+      sentiment: 0.4
+      engagement: 0.3
+      keyword: 0.2
+      recency: 0.1
+    recency_half_life_hours: 6.0
+    bootstrap_samples: 2000
+    confidence_level: 0.95
+    aggregation_freq: "30min"
+    min_bucket_size: 5          # buckets thinner than this get a NaN signal, not noise
+
+visualization:
+  output_dir: "output/figures"
+  max_points_scatter: 6000      # reservoir-sample above this
+  histogram_bins: 60
+  time_bin: "15min"
+  top_n: 20
+  theme: "dark"
+  export_html: true
+  export_png: false             # requires kaleido; off by default to keep deps light
+
+logging:
+  level: "INFO"
+  dir: "logs"
+  console: true
+  json_file: true               # machine-readable log for shipping to ELK/Loki
+  max_bytes: 10485760
+  backup_count: 5
+
+pipeline:
+  output_dir: "output"
+  report_subdir: "reports"
+  fail_fast: false              # a stage failure is logged and the run degrades
