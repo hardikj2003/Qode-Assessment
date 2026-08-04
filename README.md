@@ -36,12 +36,17 @@ aggregated signal to `output/signals.parquet`, and an execution report to
 > without X credentials — nothing it produces is real market data. Use
 > `collect` or `run` for real collection.
 
-For real collection:
+For real collection you need an X session. Log in once, by hand:
 
 ```bash
-cp .env.example .env          # add X_USERNAME / X_PASSWORD
-python main.py run --target 2000
+python main.py login          # opens a browser; log in at your own pace
+python main.py collect --target 2000
 ```
+
+The session is stored in the persistent Chrome profile, so `login` is a
+one-time step. Automated login is also supported (`cp .env.example .env`, then
+set `X_USERNAME`/`X_PASSWORD`), but X frequently interposes a captcha or
+identity challenge that no script can answer — `login` is the reliable path.
 
 ---
 
@@ -199,6 +204,7 @@ cp .env.example .env
 
 ```bash
 python main.py demo                     # fixture data, end to end, ~20s
+python main.py login                    # log in to X by hand (one-time)
 python main.py collect --target 2000    # scrape only
 python main.py analyze                  # re-analyse stored data (offline, fast)
 python main.py analyze --from-journal   # re-clean from the raw journal
@@ -216,6 +222,7 @@ Useful flags:
 | `--hours 12` | narrow the lookback window |
 | `--max-runtime 3600` | hard stop; the pipeline continues with what it has |
 | `--config prod.yaml` | merge a config file over the defaults |
+| `--timeout 600` | (`login` only) how long to wait for you to finish |
 | `--profile-memory` | per-stage tracemalloc |
 
 `collect` and `analyze` are separate commands on purpose. Collection is slow and
@@ -486,6 +493,33 @@ development:
   NIFTY50
 - `test_credibility_is_not_crushed_for_ordinary_tweets` — an over-eager
   credibility gate silently compresses every downstream signal toward zero
+
+---
+
+## Troubleshooting
+
+**The browser opens and closes after a second, collecting nothing.**
+Almost always an unauthenticated session. Run `python main.py login` first. If a
+previous run left a stale checkpoint, clear it with `python main.py collect
+--fresh` (a run that collects nothing now clears its own state automatically, so
+this should not recur).
+
+**"no credentials supplied; continuing anonymously".**
+Expected without `.env`. X restricts logged-out search heavily and the
+2,000-tweet target is not reachable that way. Use `python main.py login`.
+
+**"every configured query is marked exhausted; nothing to do".**
+A stale checkpoint from a failed run. `python main.py collect --fresh` clears it.
+
+**Chrome fails to start with "user data directory is already in use".**
+A previous chromedriver did not exit. Close any stray Chrome windows, or delete
+`.browser_profile/` — you will need to `login` again.
+
+**Login succeeds but collection still returns nothing.**
+X may have changed its DOM. The parser is isolated in
+[parser.py](src/scraper/parser.py) and tested against
+[saved fixtures](tests/fixtures/); re-save a current article's outer HTML there
+to see which selector broke.
 
 ---
 

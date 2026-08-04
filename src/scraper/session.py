@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -262,6 +263,59 @@ class SessionManager:
 
         self.save_cookies()
         return True
+
+    def wait_for_manual_login(
+        self,
+        *,
+        timeout_seconds: int = 300,
+        poll_seconds: float = 2.0,
+        on_wait: Callable[[int], None] | None = None,
+    ) -> bool:
+        """Open the login page and wait for a human to complete it.
+
+        This exists because automated login is the least reliable part of the
+        whole system, and not because of anything the code does wrong: X
+        routinely interposes a captcha, an "unusual activity" interstitial, an
+        email/phone identity challenge or an app-based 2FA prompt. Those are
+        designed to be unsolvable by a script, and attempting them repeatedly
+        is the fastest way to get an account locked.
+
+        Logging in by hand once is the correct answer. The session then lives in
+        the persistent Chrome profile and the cookie snapshot, so this is a
+        one-time cost rather than a per-run one.
+
+        Args:
+            timeout_seconds: how long to wait for the human.
+            poll_seconds: interval between authentication checks.
+            on_wait: called with elapsed seconds on each poll, for progress
+                reporting from the CLI.
+
+        Returns:
+            ``True`` if a session was established before the timeout.
+        """
+        self._driver.get(X_HOME_URL)
+        if self.is_authenticated():
+            logger.info("already authenticated; no manual login needed")
+            return True
+
+        self._driver.get(X_LOGIN_URL)
+        logger.info(
+            "waiting up to %ds for manual login in the open browser window",
+            timeout_seconds,
+        )
+
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            if self.is_authenticated():
+                self.save_cookies()
+                logger.info("manual login detected; session saved")
+                return True
+            if on_wait is not None:
+                on_wait(int(timeout_seconds - (deadline - time.monotonic())))
+            time.sleep(poll_seconds)
+
+        logger.warning("manual login timed out after %ds", timeout_seconds)
+        return False
 
     @retry(
         (TimeoutException, WebDriverException),

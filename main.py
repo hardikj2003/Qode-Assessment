@@ -50,6 +50,7 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog=(
             "examples:\n"
             "  %(prog)s demo                          run everything on generated data\n"
+            "  %(prog)s login                         log in to X by hand (one-time)\n"
             "  %(prog)s collect --target 2000         scrape 2,000 tweets\n"
             "  %(prog)s collect --target 20000 --headless\n"
             "  %(prog)s analyze                       re-analyse what is on disk\n"
@@ -93,6 +94,13 @@ def _build_parser() -> argparse.ArgumentParser:
     demo = subparsers.add_parser("demo", help="run end to end on generated fixture data")
     demo.add_argument("--count", type=int, default=2500, help="fixture tweets to generate")
     demo.add_argument("--seed", type=int, default=42, help="RNG seed for reproducibility")
+
+    login = subparsers.add_parser(
+        "login", help="open a browser and log in to X by hand (one-time setup)"
+    )
+    login.add_argument(
+        "--timeout", type=int, default=300, help="seconds to wait for you to finish"
+    )
 
     subparsers.add_parser("inspect", help="summarise the stored dataset")
 
@@ -178,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
             pipeline.run(collect=True, resume=not args.fresh)
         elif args.command == "demo":
             _handle_demo(pipeline, args)
+        elif args.command == "login":
+            return _handle_login(pipeline, args)
         elif args.command == "inspect":
             return _handle_inspect(pipeline)
     except KeyboardInterrupt:
@@ -249,6 +259,61 @@ def _handle_demo(pipeline: Any, args: argparse.Namespace) -> None:
         "seed": args.seed,
     }
     pipeline.run(collect=False, source=tweets)
+
+
+def _handle_login(pipeline: Any, args: argparse.Namespace) -> int:
+    """Open a browser and wait for the operator to log in by hand.
+
+    Automated login is the least reliable part of the system — X interposes
+    captchas and identity challenges that are designed to defeat scripts. Doing
+    it once by hand writes the session into the persistent Chrome profile, and
+    every later run reuses it.
+    """
+    from src.scraper.driver_factory import BrowserSession
+    from src.scraper.session import Credentials, SessionManager
+
+    config = pipeline.config
+    print(
+        "\n  A Chrome window will open on the X login page.\n"
+        "  Log in there — take as long as you need, including any captcha or\n"
+        "  2FA prompt. This window stays open until you finish.\n"
+        f"  Waiting up to {args.timeout}s.\n"
+    )
+
+    with BrowserSession(config.scraper) as driver:
+        session = SessionManager(
+            driver,
+            cookie_path=config.storage.checkpoint_dir / "cookies.json",
+            element_timeout=config.scraper.element_timeout,
+        )
+
+        # If credentials happen to be configured, try them first — a successful
+        # automated login saves the operator the manual step entirely.
+        credentials = Credentials.from_env()
+        if credentials is not None and session.ensure_session(credentials):
+            print("  Logged in using the credentials in .env. Session saved.\n")
+            return EXIT_OK
+
+        last_reported = -10
+        def report(elapsed: int) -> None:
+            nonlocal last_reported
+            if elapsed - last_reported >= 15:
+                last_reported = elapsed
+                print(f"  ... still waiting ({elapsed}s elapsed)", flush=True)
+
+        if session.wait_for_manual_login(timeout_seconds=args.timeout, on_wait=report):
+            print(
+                "\n  Login detected and session saved.\n"
+                "  You can now run: python main.py collect --target 2000\n"
+            )
+            return EXIT_OK
+
+    print(
+        "\n  No session was established before the timeout.\n"
+        "  Re-run `python main.py login --timeout 600` if you need longer.\n",
+        file=sys.stderr,
+    )
+    return EXIT_PARTIAL
 
 
 def _handle_inspect(pipeline: Any) -> int:

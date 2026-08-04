@@ -7,6 +7,7 @@ import random
 from datetime import UTC, datetime
 
 import pytest
+from selenium.common.exceptions import NoSuchElementException
 
 from src.config.settings import RateLimitConfig, RetryConfig
 from src.scraper.checkpoint import CheckpointStore, ScrapeCheckpoint
@@ -373,6 +374,45 @@ class TestCheckpointStore:
         store.clear()
         assert CheckpointStore(tmp_path).load() is None
         assert CheckpointStore(tmp_path).load_seen() == set()
+
+    def test_zero_yield_run_does_not_persist_exhausted_queries(self, tmp_path):
+        """A run that collects nothing must not poison later runs.
+
+        Regression guard. An unauthenticated run marked every query exhausted;
+        that state persisted, and every subsequent run then exited immediately
+        with "nothing to do" — opening and closing the browser before the
+        operator could even log in. A transient failure must stay transient.
+        """
+        from src.config.settings import ScraperConfig
+        from src.scraper.collector import TweetCollector
+
+        config = ScraperConfig(
+            queries=("#nifty50", "#sensex"),
+            target_tweets=10,
+            max_runtime_seconds=5,
+            element_timeout=1,
+            scroll_pause_range=(0.0, 0.0),
+            rate_limit=RateLimitConfig(capacity=10, refill_per_second=1000.0),
+        )
+
+        class DeadDriver:
+            """A driver that renders nothing, as X does for a logged-out client."""
+
+            def get(self, url): return None
+            def execute_script(self, script, *args): return [] if "querySelector" in script else [0, 0, 0]
+            def find_elements(self, by, value): return []
+            def find_element(self, by, value): raise NoSuchElementException(value)
+            def refresh(self): return None
+
+        collector = TweetCollector(
+            DeadDriver(), config, checkpoint_dir=tmp_path, run_id="zero-yield"
+        )
+        assert collector.collect(resume=False) == []
+
+        restored = CheckpointStore(tmp_path).load()
+        assert restored is not None
+        assert restored.tweets_collected == 0
+        assert restored.exhausted_queries == []
 
     def test_memory_estimate_scales(self, tmp_path):
         store = CheckpointStore(tmp_path)

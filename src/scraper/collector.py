@@ -226,6 +226,23 @@ class TweetCollector:
                 query_index += 1
         finally:
             pool.shutdown(wait=True)
+            # A run that produced nothing at all did not exhaust its queries —
+            # it failed. The usual causes are an unauthenticated session, a
+            # network problem or a DOM change, all of which are transient and
+            # none of which are a property of the query. Persisting "exhausted"
+            # here would poison every later run: the collector would skip
+            # straight to "nothing to do" and exit before the operator could
+            # even see the browser. Clearing it keeps a transient failure
+            # transient.
+            if checkpoint.tweets_collected == 0 and checkpoint.exhausted_queries:
+                logger.warning(
+                    "run collected nothing; clearing %d exhausted-query marks so the "
+                    "next run retries them",
+                    len(checkpoint.exhausted_queries),
+                    **log_context(cleared=list(checkpoint.exhausted_queries)),
+                )
+                checkpoint.exhausted_queries.clear()
+
             self._store.save(checkpoint)
             progress.close()
             self._record_final_metrics(checkpoint)
